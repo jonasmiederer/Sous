@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter } from 'react-router';
 import { CANONICAL_UNITS } from '@sous/domain/units';
+import { DocumentMeta } from './app/DocumentMeta';
 import { createAppServices, type AppServices } from './app/services';
 import { ServicesProvider } from './app/ServicesProvider';
 import { SessionProvider } from './auth/SessionProvider';
@@ -22,6 +23,7 @@ export function AppRoot({ services }: { services: AppServices }) {
       <SessionProvider>
         <ActiveHouseholdProvider>
           <ToastProvider>
+            <DocumentMeta />
             <AppRoutes />
             <UpdateAvailableToast />
           </ToastProvider>

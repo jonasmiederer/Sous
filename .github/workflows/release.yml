@@ -103,7 +103,10 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
       - run: npm ci
       - run: npm run build
+      # SITE_URL makes og:image in index.html absolute; empty when there is no custom domain.
       - run: npm run build:web
+        env:
+          SITE_URL: ${{ vars.CUSTOM_DOMAIN_NAME && format('https://{0}', vars.CUSTOM_DOMAIN_NAME) || '' }}
       # Optional custom domain, configured as GitHub environment/repository variables
       # (CUSTOM_DOMAIN_NAME, CUSTOM_DOMAIN_CERTIFICATE_ARN). Unset or empty = no custom domain.
       - name: Deploy

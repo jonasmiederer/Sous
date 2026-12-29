@@ -10,6 +10,9 @@ const domainDir = fileURLToPath(new URL('../src/domain', import.meta.url));
 const THEME_COLOR = '#2f6b3a';
 
 // Injected at build time; the release workflow bumps package.json before building.
+// Public origin for absolute URLs in index.html (og:image). The release
+// workflow sets SITE_URL from the custom domain; unset leaves them root-relative.
+const siteUrl = (process.env.SITE_URL ?? '').replace(/\/+$/, '');
 const appVersion = (JSON.parse(readFileSync(fileURLToPath(new URL('./package.json', import.meta.url)), 'utf8')) as { version: string }).version;
 export default defineConfig({
   define: { __APP_VERSION__: JSON.stringify(appVersion) },
@@ -27,6 +30,10 @@ export default defineConfig({
     sourcemap: true,
   },
   plugins: [
+    {
+      name: 'sous-site-url',
+      transformIndexHtml: (html) => html.replaceAll('__SITE_URL__', siteUrl),
+    },
     react(),
     tailwindcss(),
     VitePWA({
@@ -60,7 +67,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png}'],
         navigateFallback: '/index.html',
         // Never treat runtime config or API-looking paths as SPA navigations.
-        navigateFallbackDenylist: [/^\/config\.json$/, /^\/api\//],
+        navigateFallbackDenylist: [/^\/config\.json$/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/api\//],
         cleanupOutdatedCaches: true,
         // Only /config.json is runtime-cached. API and Cognito traffic is
         // cross-origin and has no route here, so it is never cached.

@@ -1,7 +1,14 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_AGENT_MODEL_ID, SPA_REWRITE_FUNCTION_CODE, SousStack, type SousStackProps } from './sousStack.js';
+import {
+  DEFAULT_AGENT_MODEL_ID,
+  SPA_REWRITE_FUNCTION_CODE,
+  SousStack,
+  robotsTxt,
+  sitemapXml,
+  type SousStackProps,
+} from './sousStack.js';
 
 /** A minimal Client_App build, so the tests do not need `npm run build:web`. */
 const WEB_FIXTURE = 'infra/test-fixtures/web-dist';
@@ -180,9 +187,17 @@ describe('SousStack', () => {
     expect(shell).toMatchObject({
       Prune: false,
       SystemMetadata: { 'cache-control': 'no-cache' },
-      DistributionPaths: ['/index.html', '/config.json', '/sw.js', '/manifest.webmanifest'],
+      DistributionPaths: [
+        '/index.html',
+        '/config.json',
+        '/sw.js',
+        '/manifest.webmanifest',
+        '/robots.txt',
+        '/sitemap.xml',
+      ],
     });
-    expect(shell!.SourceMarkers).toHaveLength(2);
+    // Built shell, robots.txt, sitemap.xml, config.json.
+    expect(shell!.SourceMarkers).toHaveLength(4);
   });
 
   it('fails synth with a clear message when the web build is missing', () => {
@@ -281,5 +296,24 @@ describe('SousStack', () => {
       },
     });
     expect(() => synth({ agentRuntime: { kind: 'container', containerUri: 'docker.io/agent:1' } })).toThrow(/ECR/);
+  });
+});
+
+describe('crawler files', () => {
+  const origin = 'https://sous.example.com';
+  it('robots.txt allows the public pages, blocks signed-in areas and points to the sitemap', () => {
+    const robots = robotsTxt(origin);
+    expect(robots).toContain('User-agent: *\nAllow: /\n');
+    for (const p of ['/plans', '/grocery', '/fridge', '/preferences', '/households', '/invitations', '/config.json']) {
+      expect(robots).toContain(`Disallow: ${p}\n`);
+    }
+    expect(robots).not.toMatch(/Disallow: \/sign-/);
+    expect(robots).toContain('Sitemap: https://sous.example.com/sitemap.xml');
+  });
+  it('sitemap.xml lists only the public pages with absolute URLs', () => {
+    const xml = sitemapXml(origin);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs).toEqual(['https://sous.example.com/sign-in', 'https://sous.example.com/sign-up']);
   });
 });
