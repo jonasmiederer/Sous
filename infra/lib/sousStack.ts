@@ -125,8 +125,48 @@ export interface SousStackProps extends StackProps {
 
 /** Default Client_App build output, relative to the repository root. */
 const DEFAULT_WEB_ASSET_PATH = 'web/dist';
-/** Files that must always be revalidated: the shell, the runtime config, the service worker, the manifest. */
-const WEB_INVALIDATION_PATHS = ['/index.html', '/config.json', '/sw.js', '/manifest.webmanifest'];
+/** Files that must always be revalidated: the shell, the runtime config, the service worker, the manifest, crawler files. */
+const WEB_INVALIDATION_PATHS = [
+  '/index.html',
+  '/config.json',
+  '/sw.js',
+  '/manifest.webmanifest',
+  '/robots.txt',
+  '/sitemap.xml',
+];
+
+/** Client_App paths a signed-out visitor can open; the only pages worth indexing. */
+export const PUBLIC_WEB_PATHS = ['/sign-in', '/sign-up'] as const;
+
+/** Signed-in areas of the Client_App. Crawlers only ever see a redirect to sign-in there. */
+const PRIVATE_WEB_PATH_PREFIXES = ['/plans', '/grocery', '/fridge', '/preferences', '/households', '/invitations'];
+
+/**
+ * robots.txt for the Client_App. `origin` is `https://host` without a trailing
+ * slash and may be a deploy-time token.
+ */
+export function robotsTxt(origin: string): string {
+  return [
+    'User-agent: *',
+    'Allow: /',
+    ...PRIVATE_WEB_PATH_PREFIXES.map((p) => `Disallow: ${p}`),
+    'Disallow: /config.json',
+    '',
+    `Sitemap: ${origin}/sitemap.xml`,
+    '',
+  ].join('\n');
+}
+
+/** sitemap.xml listing the public Client_App pages under `origin`. */
+export function sitemapXml(origin: string): string {
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...PUBLIC_WEB_PATHS.map((p) => `  <url><loc>${origin}${p}</loc></url>`),
+    '</urlset>',
+    '',
+  ].join('\n');
+}
 
 /**
  * CloudFront Function (viewer request): serves the SPA shell for in-app paths
@@ -629,6 +669,8 @@ export class SousStack extends Stack {
       },
     });
     const webOrigin = `https://${distribution.distributionDomainName}`;
+    // The address crawlers should index: the custom domain when there is one.
+    const siteOrigin = props.customDomain ? `https://${props.customDomain.domainName}` : webOrigin;
 
     // ---------------------------------------------------------------------
     // HTTP API
@@ -730,9 +772,13 @@ export class SousStack extends Stack {
       : undefined;
     const shellDeployment = new s3deploy.BucketDeployment(this, 'WebShellDeployment', {
       sources: [
-        // config.json is excluded so a local development copy in web/public
-        // (copied into web/dist by Vite) never shadows the generated one.
-        s3deploy.Source.asset(webAssetPath, { exclude: ['assets', 'assets/**', 'config.json'] }),
+        // config.json, robots.txt and sitemap.xml are generated below, so any
+        // copy in web/public (copied into web/dist by Vite) never shadows them.
+        s3deploy.Source.asset(webAssetPath, {
+          exclude: ['assets', 'assets/**', 'config.json', 'robots.txt', 'sitemap.xml'],
+        }),
+        s3deploy.Source.data('robots.txt', robotsTxt(siteOrigin)),
+        s3deploy.Source.data('sitemap.xml', sitemapXml(siteOrigin)),
         // The web RuntimeConfig (web/src/config/runtimeConfig.ts); apiEndpoint has no trailing slash.
         s3deploy.Source.jsonData('config.json', {
           apiUrl: api.apiEndpoint,
